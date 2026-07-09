@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Interview Bay — Technical Assessment</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">Interview Bay<span class="tag">Technical Assessment Desk</span></div>
+  <div class="nav-links">
+    <a href="index.html">Candidate</a>
+    <a href="dashboard.html">Recruiter Dashboard</a>
+  </div>
+</div>
+
+<div class="page">
+  <span class="eyebrow">Form TR-1 · Technical Round</span>
+  <h1 class="hero-title">Sit the assessment. Get graded on the spot.</h1>
+  <p class="hero-sub">
+    Upload a resume, answer a personalized question set, solve two graded
+    coding problems, and record a short response. Every answer is marked
+    as you go — recruiters see the finished paper.
+  </p>
+
+  <div class="spacer"></div>
+
+  <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items:start;">
+
+    <div class="card">
+      <div class="card-title">Candidate registration</div>
+      <div class="card-sub">Takes about 15 minutes end to end.</div>
+
+      <form id="registerForm">
+        <label for="name">Full name</label>
+        <input type="text" id="name" placeholder="Ada Lovelace" required />
+
+        <label for="email">Email</label>
+        <input type="email" id="email" placeholder="ada@example.com" required />
+
+        <label for="role">Role applied for</label>
+        <select id="role">
+          <option>Backend Engineer</option>
+          <option>Frontend Engineer</option>
+          <option>Full-Stack Engineer</option>
+          <option>Data / ML Engineer</option>
+        </select>
+
+        <button type="submit" class="btn btn-primary btn-block" id="startBtn">
+          Begin assessment →
+        </button>
+        <p class="small text-dim center" id="formError" style="margin-top:10px; color: var(--grade-red); display:none;"></p>
+      </form>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-title">Part I — Resume review</div>
+        <div class="card-sub">Skills are read from your actual resume, not a form you fill in yourself.</div>
+        <span class="pill idle"><span class="ring"></span>awaiting submission</span>
+      </div>
+      <div class="card">
+        <div class="card-title">Part II — Written & coding questions</div>
+        <div class="card-sub">Questions are set from your real skill set. Code is compiled and run against hidden tests.</div>
+        <span class="pill ai"><span class="ring"></span>examiner preparing paper</span>
+      </div>
+      <div class="card">
+        <div class="card-title">Part III — Recorded response</div>
+        <div class="card-sub">A short video answer is reviewed for presence and engagement, then attached to your paper.</div>
+        <span class="pill live"><span class="ring"></span>recording</span>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="api.js"></script>
+<script>
+document.getElementById("registerForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById("startBtn");
+  const errorEl = document.getElementById("formError");
+  errorEl.style.display = "none";
+
+  const name = document.getElementById("name").value.trim();
+  const email = document.getElementById("email").value.trim();
+  const role_applied = document.getElementById("role").value;
+
+  btn.disabled = true;
+  btn.textContent = "Setting up...";
+
+  try {
+    const data = await apiPost("/candidates", { name, email, role_applied });
+    setCandidateId(data.candidate_id);
+    window.location.href = "upload.html";
+  } catch (err) {
+    errorEl.textContent = err.message + " — is the backend running on localhost:5000?";
+    errorEl.style.display = "block";
+    btn.disabled = false;
+    btn.textContent = "Begin assessment →";
+  }
+});
+</script>
+
+</body>
+</html>

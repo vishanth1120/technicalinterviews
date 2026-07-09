@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Part II & III — The Assessment</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">Interview Bay<span class="tag">Technical Assessment Desk</span></div>
+  <span class="pill ai" id="topPill"><span class="ring"></span>examiner preparing paper</span>
+</div>
+
+<div class="page">
+
+  <div id="loadingState" class="card center" style="padding:60px;">
+    <span class="pill ai"><span class="ring"></span>setting the paper</span>
+    <p class="text-dim small" style="margin-top:14px;">Reading your resume skills and drafting questions...</p>
+  </div>
+
+  <div id="errorState" style="display:none;" class="card center">
+    <p style="color: var(--grade-red);" id="errText"></p>
+  </div>
+
+  <!-- ===================== QUESTION ROUND ===================== -->
+  <div id="quizState" class="room" style="display:none;">
+    <div class="card">
+      <div class="q-header">
+        <span class="q-progress">QUESTION <span id="qProgress">1 OF 4</span></span>
+        <span class="q-tag" id="qTag">concept</span>
+      </div>
+      <div class="q-text" id="qText"></div>
+
+      <div id="conceptArea" style="display:none; margin-top:18px;">
+        <textarea id="answerBox" placeholder="Write your answer here..."></textarea>
+      </div>
+
+      <div id="codingArea" class="editor-wrap" style="display:none; margin-top:18px;">
+        <textarea class="code-editor" id="codeBox" spellcheck="false"></textarea>
+        <div class="gap-8" style="margin-top:12px;">
+          <button class="btn btn-ghost" id="runBtn">Run tests</button>
+          <button class="btn btn-primary" id="submitCodeBtn">Submit answer →</button>
+        </div>
+        <div class="test-results" id="testResults"></div>
+      </div>
+
+      <div id="conceptSubmitRow" style="display:none; margin-top:14px;">
+        <button class="btn btn-primary" id="submitConceptBtn">Submit answer →</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-title">Answer sheet</div>
+        <div class="card-sub">Progress this sitting</div>
+        <div id="progressList" class="small text-dim" style="line-height: 2; font-family: var(--font-mono);"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Examiner's note</div>
+        <p class="small text-dim">Coding answers must define a function called <code>solve(...)</code> exactly as shown — the grader calls it directly.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== VIDEO ROUND ===================== -->
+  <div id="videoState" class="room" style="display:none;">
+    <div class="card">
+      <div class="card-title">Part III — Recorded response</div>
+      <div class="card-sub">Answer out loud: "Walk me through how you'd approach your first week in this role." (30–60 seconds is plenty.)</div>
+
+      <div class="video-frame">
+        <video id="preview" autoplay muted playsinline style="display:none;"></video>
+        <div class="placeholder" id="videoPlaceholder">Camera preview will appear here</div>
+        <span class="pill live rec-badge" id="recBadge" style="display:none;"><span class="ring"></span>recording</span>
+      </div>
+
+      <div class="gap-8" style="margin-top:16px;">
+        <button class="btn btn-ghost" id="enableCamBtn">Enable camera</button>
+        <button class="btn btn-primary" id="recordBtn" disabled>Start recording</button>
+        <button class="btn btn-ghost" id="stopBtn" style="display:none;">Stop</button>
+      </div>
+
+      <div id="videoUploadStatus" style="display:none; margin-top:16px;">
+        <span class="pill ai"><span class="ring"></span>reviewing recording</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Why we ask for this</div>
+      <p class="small text-dim">We check that you stayed in frame, looked at the camera, and answered with a steady posture — signals recruiters usually only get live. Nothing here affects your coding grade.</p>
+    </div>
+  </div>
+
+  <!-- ===================== DONE ===================== -->
+  <div id="doneState" style="display:none;" class="card center" style="padding:60px;">
+    <div class="stamp green" style="margin: 0 auto;">DONE</div>
+    <h2 class="card-title" style="margin-top:22px; font-size:22px;">Paper submitted.</h2>
+    <p class="text-dim small" style="margin-top:8px;">Your responses have been marked and sent to the recruiting desk.</p>
+  </div>
+
+</div>
+
+<script src="api.js"></script>
+<script>
+const candidateId = getCandidateId();
+if (!candidateId) window.location.href = "index.html";
+
+let questions = [];
+let currentIndex = 0;
+let recorder, chunks = [], stream;
+
+const loadingState = document.getElementById("loadingState");
+const errorState = document.getElementById("errorState");
+const quizState = document.getElementById("quizState");
+const videoState = document.getElementById("videoState");
+const doneState = document.getElementById("doneState");
+const topPill = document.getElementById("topPill");
+
+async function init() {
+  try {
+    const data = await apiGet(`/questions/${candidateId}`);
+    questions = data.questions;
+    loadingState.style.display = "none";
+    quizState.style.display = "grid";
+    topPill.className = "pill idle";
+    topPill.innerHTML = `<span class="ring"></span>${questions.length} questions set`;
+    renderProgressList();
+    renderQuestion();
+  } catch (err) {
+    loadingState.style.display = "none";
+    errorState.style.display = "block";
+    document.getElementById("errText").textContent = err.message + " — go back and upload a resume first.";
+  }
+}
+
+function renderProgressList() {
+  const list = document.getElementById("progressList");
+  list.innerHTML = questions.map((q, i) =>
+    `<div id="prog-${i}">${i < currentIndex ? "[x]" : "[ ]"} Q${i + 1} — ${q.type}</div>`
+  ).join("");
+}
+
+function markProgress(i) {
+  const node = document.getElementById(`prog-${i}`);
+  if (node) node.innerHTML = `[x] Q${i + 1} — ${questions[i].type}`;
+}
+
+function renderQuestion() {
+  const q = questions[currentIndex];
+  document.getElementById("qProgress").textContent = `${currentIndex + 1} OF ${questions.length}`;
+  const tagEl = document.getElementById("qTag");
+  tagEl.textContent = q.type;
+  tagEl.className = `q-tag ${q.type}`;
+  document.getElementById("qText").textContent = q.text;
+  document.getElementById("testResults").innerHTML = "";
+
+  if (q.type === "concept") {
+    document.getElementById("conceptArea").style.display = "block";
+    document.getElementById("conceptSubmitRow").style.display = "block";
+    document.getElementById("codingArea").style.display = "none";
+    document.getElementById("answerBox").value = "";
+  } else {
+    document.getElementById("conceptArea").style.display = "none";
+    document.getElementById("conceptSubmitRow").style.display = "none";
+    document.getElementById("codingArea").style.display = "block";
+    document.getElementById("codeBox").value = q.starter_code;
+  }
+}
+
+document.getElementById("submitConceptBtn").addEventListener("click", async () => {
+  const q = questions[currentIndex];
+  const btn = document.getElementById("submitConceptBtn");
+  btn.disabled = true;
+  btn.textContent = "Marking...";
+  try {
+    await apiPost("/submit-answer", {
+      candidate_id: candidateId,
+      question_id: q.id,
+      question_text: q.text,
+      answer_text: document.getElementById("answerBox").value,
+      keywords: q.keywords,
+    });
+    advance();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Submit answer →";
+  }
+});
+
+document.getElementById("runBtn").addEventListener("click", () => runCode(false));
+document.getElementById("submitCodeBtn").addEventListener("click", () => runCode(true));
+
+async function runCode(andAdvance) {
+  const q = questions[currentIndex];
+  const resultsEl = document.getElementById("testResults");
+  resultsEl.innerHTML = `<span class="pill ai"><span class="ring"></span>compiling & running</span>`;
+
+  try {
+    const data = await apiPost("/submit-code", {
+      candidate_id: candidateId,
+      question_id: q.id,
+      code: document.getElementById("codeBox").value,
+      language: "python",
+    });
+
+    if (data.error) {
+      resultsEl.innerHTML = `<div class="test-row fail"><span>${data.error}</span></div>`;
+      return;
+    }
+
+    resultsEl.innerHTML = data.results.map(r => `
+      <div class="test-row ${r.passed ? "pass" : "fail"}">
+        <span>${r.input}</span>
+        <span class="status">${r.passed ? "PASS" : `FAIL (got ${r.actual})`}</span>
+      </div>
+    `).join("") + `<div class="small text-dim" style="margin-top:8px;">${data.passed}/${data.total} tests passed — score ${data.score}</div>`;
+
+    if (andAdvance) setTimeout(advance, 900);
+  } catch (err) {
+    resultsEl.innerHTML = `<div class="test-row fail"><span>${err.message}</span></div>`;
+  }
+}
+
+function advance() {
+  markProgress(currentIndex);
+  currentIndex++;
+  if (currentIndex >= questions.length) {
+    quizState.style.display = "none";
+    videoState.style.display = "grid";
+    topPill.innerHTML = `<span class="ring"></span>part III: recorded response`;
+  } else {
+    renderQuestion();
+  }
+}
+
+/* ---------------- Video round ---------------- */
+
+const preview = document.getElementById("preview");
+const placeholder = document.getElementById("videoPlaceholder");
+const enableCamBtn = document.getElementById("enableCamBtn");
+const recordBtn = document.getElementById("recordBtn");
+const stopBtn = document.getElementById("stopBtn");
+const recBadge = document.getElementById("recBadge");
+
+enableCamBtn.addEventListener("click", async () => {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    preview.srcObject = stream;
+    preview.style.display = "block";
+    placeholder.style.display = "none";
+    recordBtn.disabled = false;
+    enableCamBtn.textContent = "Camera enabled ✓";
+    enableCamBtn.disabled = true;
+  } catch (err) {
+    placeholder.textContent = "Camera access denied — check your browser permissions.";
+  }
+});
+
+recordBtn.addEventListener("click", () => {
+  chunks = [];
+  recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+  recorder.ondataavailable = (e) => chunks.push(e.data);
+  recorder.onstop = uploadRecording;
+  recorder.start();
+  recBadge.style.display = "inline-flex";
+  recordBtn.style.display = "none";
+  stopBtn.style.display = "inline-flex";
+});
+
+stopBtn.addEventListener("click", () => {
+  recorder.stop();
+  recBadge.style.display = "none";
+  stopBtn.style.display = "none";
+});
+
+async function uploadRecording() {
+  const blob = new Blob(chunks, { type: "video/webm" });
+  document.getElementById("videoUploadStatus").style.display = "block";
+
+  const formData = new FormData();
+  formData.append("candidate_id", candidateId);
+  formData.append("video", blob, "response.webm");
+
+  try {
+    await apiPost("/analyze-video", formData, true);
+    videoState.style.display = "none";
+    doneState.style.display = "block";
+    topPill.innerHTML = `<span class="ring"></span>complete`;
+    topPill.className = "pill done";
+    if (stream) stream.getTracks().forEach(t => t.stop());
+  } catch (err) {
+    document.getElementById("videoUploadStatus").innerHTML =
+      `<span class="small" style="color:var(--grade-red)">${err.message}</span>`;
+  }
+}
+
+init();
+</script>
+
+</body>
+</html>

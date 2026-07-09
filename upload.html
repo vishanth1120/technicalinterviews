@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Part I — Resume Review</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">Interview Bay<span class="tag">Technical Assessment Desk</span></div>
+  <span class="pill idle"><span class="ring"></span>part I of III</span>
+</div>
+
+<div class="page" style="max-width: 640px;">
+  <span class="eyebrow">Part I</span>
+  <h1 class="hero-title" style="font-size: 32px;">Submit your resume</h1>
+  <p class="hero-sub">We'll read it to set your question paper around your real skills.</p>
+
+  <div class="spacer"></div>
+
+  <div class="card">
+    <input type="file" id="fileInput" accept=".pdf,.docx,.txt" style="display:none" />
+    <div class="dropzone" id="dropzone">
+      <div class="icon">✒</div>
+      <div class="main" id="dzText">Drop your resume here, or click to browse</div>
+      <div class="sub">PDF, DOCX or TXT — max 5MB</div>
+    </div>
+
+    <div id="uploadStatus" style="display:none; margin-top:18px;">
+      <span class="pill ai"><span class="ring"></span>reading resume</span>
+    </div>
+
+    <div id="errorBox" class="small" style="display:none; margin-top:14px; color: var(--grade-red);"></div>
+
+    <div id="resultBox" style="display:none; margin-top:22px;">
+      <div class="card-title">Skills on file</div>
+      <div class="chips" id="skillChips"></div>
+      <p class="small text-dim" id="expText" style="margin-top:14px;"></p>
+      <button class="btn btn-primary btn-block" id="continueBtn" style="margin-top:18px;">
+        Continue to Part II →
+      </button>
+    </div>
+  </div>
+</div>
+
+<script src="api.js"></script>
+<script>
+if (!getCandidateId()) window.location.href = "index.html";
+
+const dropzone = document.getElementById("dropzone");
+const fileInput = document.getElementById("fileInput");
+const dzText = document.getElementById("dzText");
+const uploadStatus = document.getElementById("uploadStatus");
+const errorBox = document.getElementById("errorBox");
+const resultBox = document.getElementById("resultBox");
+
+dropzone.addEventListener("click", () => fileInput.click());
+dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("drag-over"); });
+dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag-over"));
+dropzone.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dropzone.classList.remove("drag-over");
+  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener("change", () => {
+  if (fileInput.files.length) handleFile(fileInput.files[0]);
+});
+
+async function handleFile(file) {
+  errorBox.style.display = "none";
+  resultBox.style.display = "none";
+  dzText.textContent = file.name;
+  uploadStatus.style.display = "block";
+
+  const formData = new FormData();
+  formData.append("candidate_id", getCandidateId());
+  formData.append("resume", file);
+
+  try {
+    const data = await apiPost("/upload-resume", formData, true);
+    uploadStatus.style.display = "none";
+
+    const chipsEl = document.getElementById("skillChips");
+    chipsEl.innerHTML = "";
+    if (data.skills.length === 0) {
+      chipsEl.appendChild(el(`<span class="chip">No specific skills detected — a general paper will be set</span>`));
+    } else {
+      data.skills.forEach(s => chipsEl.appendChild(el(`<span class="chip">${s}</span>`)));
+    }
+
+    const expText = document.getElementById("expText");
+    expText.textContent = data.experience_years > 0
+      ? `Estimated experience: ~${data.experience_years} years`
+      : `Could not detect years of experience — that's okay, it won't affect your grade.`;
+
+    resultBox.style.display = "block";
+  } catch (err) {
+    uploadStatus.style.display = "none";
+    errorBox.textContent = err.message;
+    errorBox.style.display = "block";
+  }
+}
+
+document.getElementById("continueBtn").addEventListener("click", () => {
+  window.location.href = "interview.html";
+});
+</script>
+
+</body>
+</html>

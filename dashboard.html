@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Recruiter Dashboard — Interview Bay</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">Interview Bay<span class="tag">Technical Assessment Desk</span></div>
+  <div class="nav-links">
+    <a href="index.html">Candidate</a>
+    <a href="dashboard.html">Recruiter Dashboard</a>
+  </div>
+</div>
+
+<div class="page" style="max-width: 1080px;">
+  <div class="dash-toolbar">
+    <div>
+      <span class="eyebrow">Roster · Marked papers</span>
+      <h1 class="hero-title" style="font-size: 28px;">Candidate roster</h1>
+    </div>
+    <button class="btn btn-ghost" id="refreshBtn">↻ Refresh</button>
+  </div>
+
+  <div class="stat-row" id="statRow"></div>
+
+  <div class="card" style="padding:0; overflow:hidden;">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Candidate</th>
+          <th>Skills</th>
+          <th>Coding</th>
+          <th>Concepts</th>
+          <th>Video</th>
+          <th>Overall</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+    <div class="empty-state" id="emptyState" style="display:none;">
+      No papers submitted yet — completed assessments will appear here automatically.
+    </div>
+  </div>
+</div>
+
+<!-- Detail drawer -->
+<div id="drawerOverlay" style="display:none; position:fixed; inset:0; background:rgba(28,27,23,0.45); z-index:50;">
+  <div style="position:absolute; right:0; top:0; bottom:0; width:min(500px, 92vw); background:var(--sheet); border-left:2px solid var(--ink); padding:30px; overflow-y:auto;">
+    <div class="flex-between">
+      <div class="card-title" style="font-size:19px;">Marked paper</div>
+      <button class="btn btn-ghost" id="closeDrawer">Close ✕</button>
+    </div>
+    <div id="drawerContent" style="margin-top:20px;"></div>
+  </div>
+</div>
+
+<script src="api.js"></script>
+<script>
+async function loadDashboard() {
+  const tableBody = document.getElementById("tableBody");
+  const statRow = document.getElementById("statRow");
+  const emptyState = document.getElementById("emptyState");
+
+  tableBody.innerHTML = "";
+  try {
+    const data = await apiGet("/dashboard");
+    const candidates = data.candidates;
+
+    const completed = candidates.filter(c => c.status === "completed").length;
+    const avgScore = candidates.length
+      ? Math.round(candidates.reduce((s, c) => s + c.scores.overall, 0) / candidates.length)
+      : 0;
+    const topScore = candidates.length ? Math.max(...candidates.map(c => c.scores.overall)) : 0;
+
+    statRow.innerHTML = `
+      ${statCard(candidates.length, "Total candidates")}
+      ${statCard(completed, "Papers completed")}
+      ${statCard(avgScore, "Average grade")}
+      ${statCard(topScore, "Top grade")}
+    `;
+
+    if (candidates.length === 0) {
+      emptyState.style.display = "block";
+      return;
+    }
+    emptyState.style.display = "none";
+
+    candidates.forEach((c, i) => {
+      const row = el(`
+        <tr style="cursor:pointer;" data-id="${c.id}">
+          <td class="rank">${String(i + 1).padStart(2,"0")}</td>
+          <td class="candidate-cell">
+            <div class="name">${c.name}</div>
+            <div class="email">${c.email} · ${c.role_applied || "—"}</div>
+          </td>
+          <td>${renderSkillsCell(c.skills)}</td>
+          <td>${scoreChip(c.scores.coding_avg)}</td>
+          <td>${scoreChip(c.scores.concept_avg)}</td>
+          <td>${scoreChip(c.scores.video_score)}</td>
+          <td>${scoreChip(c.scores.overall)}</td>
+          <td><span class="status-tag ${c.status}">${c.status.replace("_"," ")}</span></td>
+        </tr>
+      `);
+      row.addEventListener("click", () => openDrawer(c.id));
+      tableBody.appendChild(row);
+    });
+  } catch (err) {
+    emptyState.style.display = "block";
+    emptyState.textContent = err.message + " — is the backend running on localhost:5000?";
+  }
+}
+
+function statCard(num, label) {
+  return `<div class="stat-card"><div class="num">${num}</div><div class="label">${label}</div></div>`;
+}
+
+function scoreChip(score) {
+  const color = scoreColor(score);
+  return `<span class="score-chip" style="color:${color};">${score}</span>`;
+}
+
+function renderSkillsCell(skills) {
+  if (!skills || skills.length === 0) return `<span class="small text-dim">—</span>`;
+  return skills.slice(0, 3).map(s => `<span class="chip" style="margin-right:4px;">${s}</span>`).join("")
+    + (skills.length > 3 ? `<span class="small text-dim"> +${skills.length - 3}</span>` : "");
+}
+
+async function openDrawer(id) {
+  const overlay = document.getElementById("drawerOverlay");
+  const content = document.getElementById("drawerContent");
+  overlay.style.display = "block";
+  content.innerHTML = `<span class="pill ai"><span class="ring"></span>pulling paper</span>`;
+
+  try {
+    const data = await apiGet(`/candidate/${id}`);
+    const c = data.candidate;
+    const s = data.scores;
+    const video = data.video_analysis;
+
+    const stampClass = s.overall >= 75 ? "green" : s.overall >= 50 ? "amber" : "";
+
+    content.innerHTML = `
+      <div style="display:flex; gap:18px; align-items:center;">
+        <div class="stamp ${stampClass}">${s.overall}</div>
+        <div>
+          <h3 style="font-family:var(--font-display); font-size:20px; margin:0;">${c.name}</h3>
+          <p class="small text-dim" style="margin:4px 0 0;">${c.email} · ${c.role_applied || "—"}</p>
+        </div>
+      </div>
+
+      <div class="spacer-sm"></div>
+      <div class="chips">${(c.skills || []).map(sk => `<span class="chip">${sk}</span>`).join("") || `<span class="small text-dim">No skills detected</span>`}</div>
+
+      <div class="spacer"></div>
+      ${scoreBar("Coding round", s.coding_avg)}
+      ${scoreBar("Concept answers", s.concept_avg)}
+      ${scoreBar("Video engagement", s.video_score)}
+      ${scoreBar("Overall", s.overall)}
+
+      ${video ? `
+        <div class="spacer"></div>
+        <div class="card-title" style="font-size:14px;">Examiner's notes — video</div>
+        <p class="small text-dim">${video.notes}</p>
+        <p class="small text-dim">Face presence ${video.face_presence_pct}% · Engagement ${video.engagement_score}% · Stability ${video.stability_score}%</p>
+      ` : `<p class="small text-dim" style="margin-top:16px;">No video submitted yet.</p>`}
+
+      <div class="spacer"></div>
+      <div class="card-title" style="font-size:14px;">Answer sheet</div>
+      ${data.submissions.map(sub => `
+        <div class="test-row" style="display:block;">
+          <div class="flex-between">
+            <span class="q-tag ${sub.question_type}">${sub.question_type}</span>
+            <span class="small text-dim">score ${sub.score}</span>
+          </div>
+          <div class="small text-dim" style="margin-top:6px;">${sub.question_text || ""}</div>
+        </div>
+      `).join("") || `<p class="small text-dim">No submissions yet.</p>`}
+    `;
+  } catch (err) {
+    content.innerHTML = `<p style="color:var(--grade-red)">${err.message}</p>`;
+  }
+}
+
+function scoreBar(label, value) {
+  const color = scoreColor(value);
+  return `
+    <div class="score-bar-row">
+      <div class="score-bar-label"><span>${label}</span><b>${value}</b></div>
+      <div class="score-bar-track"><div class="score-bar-fill" style="width:${value}%; background:${color};"></div></div>
+    </div>
+  `;
+}
+
+document.getElementById("closeDrawer").addEventListener("click", () => {
+  document.getElementById("drawerOverlay").style.display = "none";
+});
+document.getElementById("drawerOverlay").addEventListener("click", (e) => {
+  if (e.target.id === "drawerOverlay") e.target.style.display = "none";
+});
+document.getElementById("refreshBtn").addEventListener("click", loadDashboard);
+
+loadDashboard();
+</script>
+
+</body>
+</html>
